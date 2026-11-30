@@ -1,0 +1,40 @@
+# Публічна копія workflow застосунку Grace (хвилини Actions тут безкоштовні); суми й квиток у журнал не пишемо.
+# Відеозвіт десятини для екранів (30.11.2026): застосунок запускає це сам, коли в пункті програми «Пожертва / Десятина»
+# натиснули «Створити відео» (src/tithevideo.ts → workflow_dispatch). Малює бібліотека церкви github.com/Allexik/TithingVideoMaker,
+# готове відео йде на Google Диск у папку події й у файли пункту програми (медіа-команда отримує його, як кожен файл програми).
+# Секретів тут не треба: квиток `job` дає застосунок, він діє 3 год і лише для цього запуску. ~3–4 хв.
+name: tithe-video
+run-name: Відеозвіт десятини · ${{ inputs.tag }}
+on:
+  workflow_dispatch:
+    inputs:
+      event: { description: 'id події', required: true }
+      tag: { description: 'мітка запуску', required: false, default: '' }
+      job: { description: 'квиток застосунку', required: true }
+      app: { description: 'адреса застосунку', required: false, default: 'https://grace-church-app.grace-church-app.workers.dev' }
+concurrency:
+  group: tithe-video-${{ inputs.event }}
+  cancel-in-progress: true
+permissions: { contents: read }
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Квиток не в журнал
+        run: echo "::add-mask::${{ inputs.job }}"
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: scripts/tithe-video }
+      - name: Бібліотека відео церкви
+        uses: actions/checkout@v4
+        with: { repository: Allexik/TithingVideoMaker, path: tvm }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12', cache: pip, cache-dependency-path: tvm/pyproject.toml }
+      - name: Бібліотеки
+        run: pip install -q "moviepy>=1.0.3,<3" "numpy>=1.24,<3" "Pillow>=10,<12" "pymupdf>=1.25,<2"
+      - name: Відео
+        env:
+          GRACE_URL: ${{ inputs.app }}
+          GRACE_JOB: ${{ inputs.job }}
+          TVM_DIR: tvm
+        run: python scripts/tithe-video/run.py
